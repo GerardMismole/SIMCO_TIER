@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Empirical T-Tier Estimator — Sim Companies</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class'
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased transition-colors duration-150">
+  <div class="min-h-screen flex flex-col">
+    <!-- Top bar -->
+    <header class="bg-white dark:bg-zinc-900 border-b border-stone-200 dark:border-zinc-800">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h1 id="ui-title" class="text-base sm:text-lg font-semibold tracking-tight text-stone-900 dark:text-zinc-100 truncate">
+            Empirical T Estimator (T1 to T8) — Sim Companies
+          </h1>
+          <p id="ui-subtitle" class="text-xs text-stone-500 dark:text-zinc-400 truncate">
+            Empirical benchmarks and core indicators: Inventory &amp; cash, Company value, Patents
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="btn-theme-toggle"
+            aria-pressed="false"
+            class="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-100 dark:hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-200 transition-colors cursor-pointer"
+          >
+            <span id="theme-toggle-label">Dark mode</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-open-info"
+            aria-haspopup="dialog"
+            aria-controls="info-modal"
+            class="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-100 dark:hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-zinc-200 transition-colors cursor-pointer"
+          >
+            <span class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-stone-400 dark:border-zinc-500 text-[10px] font-semibold leading-none">
+              i
+            </span>
+            <span id="btn-info-label">Info &amp; limits</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <!-- Interactive chart -->
+      <section aria-labelledby="chart-title" class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 id="chart-title" class="text-sm sm:text-base font-semibold text-stone-900 dark:text-zinc-100">
+              Median curves by T and positioning of entered values
+            </h2>
+            <p id="chart-help" class="text-xs text-stone-500 dark:text-zinc-400">
+              Click a series in the legend to show or hide it. Your entered values appear directly on the chart.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="btn-toggle-iqr"
+              aria-pressed="true"
+              class="inline-flex items-center rounded-md border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800 hover:bg-stone-100 dark:hover:bg-zinc-700 px-2.5 py-1 text-xs font-medium text-stone-700 dark:text-zinc-200 transition-colors cursor-pointer"
+            >
+              Q25–Q75 ranges: visible
+            </button>
+            <span id="model-source-badge" class="inline-flex items-center rounded-md border border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-stone-600 dark:text-zinc-300 tabular-nums">
+              Mode: built-in empirical estimator
+            </span>
+          </div>
+        </div>
+
+        <div class="relative w-full h-80 sm:h-96">
+          <canvas id="tiers-chart"></canvas>
+        </div>
+
+        <div class="mt-3 pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+          <span id="chart-scale-note">Logarithmic scale (reference values in M and B).</span>
+          <span id="chart-status-line" class="tabular-nums text-stone-700 dark:text-zinc-300">
+            Plotted user values: none
+          </span>
+        </div>
+      </section>
+
+      <!-- Manual inputs -->
+      <section aria-labelledby="inputs-title" class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 id="inputs-title" class="text-sm sm:text-base font-semibold text-stone-900 dark:text-zinc-100">
+              Input values
+            </h2>
+            <p id="inputs-help" class="text-xs text-stone-500 dark:text-zinc-400">
+              Select the unit (Raw, M, or B) and enter one or more values to estimate T.
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="validation-message" class="text-xs font-medium text-amber-700 dark:text-amber-400 hidden" role="status"></span>
+            <button
+              type="button"
+              id="btn-clear"
+              class="text-xs font-medium text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 underline underline-offset-4 cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Block 1: Inventory -->
+          <div class="rounded-lg border border-stone-200 dark:border-zinc-800 border-t-4 border-t-blue-700 dark:border-t-blue-500 bg-stone-50/50 dark:bg-zinc-900/60 p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="input-stock" class="inline-flex items-center gap-2 text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                <span class="h-2.5 w-2.5 rounded-full bg-blue-700 dark:bg-blue-500"></span>
+                <span id="label-stock">Inventory &amp; cash</span>
+              </label>
+              <span id="color-stock" class="text-[11px] font-medium text-blue-800 dark:text-blue-400">Includes liquid cash</span>
+            </div>
+
+            <div class="flex rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus-within:border-blue-700 dark:focus-within:border-blue-500 overflow-hidden">
+              <input
+                id="input-stock"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="e.g. 240.40"
+                class="w-full px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder-stone-400 dark:placeholder-zinc-500 bg-transparent focus:outline-none tabular-nums"
+              />
+              <select
+                id="unit-stock"
+                aria-label="Inventory and cash unit"
+                class="unit-select bg-stone-100 dark:bg-zinc-800 border-l border-stone-300 dark:border-zinc-700 px-2.5 py-2 text-xs font-medium text-stone-700 dark:text-zinc-200 focus:outline-none cursor-pointer"
+              >
+                <option value="1" data-i18n-unit="raw">Raw</option>
+                <option value="1e6" data-i18n-unit="m" selected>M</option>
+                <option value="1e9" data-i18n-unit="b">B</option>
+              </select>
+            </div>
+
+            <div class="text-xs text-stone-600 dark:text-zinc-400 tabular-nums" id="cmp-stock">
+              Estimated T benchmark: —
+            </div>
+          </div>
+
+          <!-- Block 2: Company value -->
+          <div class="rounded-lg border border-stone-200 dark:border-zinc-800 border-t-4 border-t-amber-600 dark:border-t-amber-500 bg-stone-50/50 dark:bg-zinc-900/60 p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="input-entreprise" class="inline-flex items-center gap-2 text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-600 dark:bg-amber-500"></span>
+                <span id="label-entreprise">Company value</span>
+              </label>
+              <span id="color-entreprise" class="text-[11px] font-medium text-amber-800 dark:text-amber-400">Amber orange</span>
+            </div>
+
+            <div class="flex rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus-within:border-amber-600 dark:focus-within:border-amber-500 overflow-hidden">
+              <input
+                id="input-entreprise"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="e.g. 824.64"
+                class="w-full px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder-stone-400 dark:placeholder-zinc-500 bg-transparent focus:outline-none tabular-nums"
+              />
+              <select
+                id="unit-entreprise"
+                aria-label="Company value unit"
+                class="unit-select bg-stone-100 dark:bg-zinc-800 border-l border-stone-300 dark:border-zinc-700 px-2.5 py-2 text-xs font-medium text-stone-700 dark:text-zinc-200 focus:outline-none cursor-pointer"
+              >
+                <option value="1" data-i18n-unit="raw">Raw</option>
+                <option value="1e6" data-i18n-unit="m" selected>M</option>
+                <option value="1e9" data-i18n-unit="b">B</option>
+              </select>
+            </div>
+
+            <div class="text-xs text-stone-600 dark:text-zinc-400 tabular-nums" id="cmp-entreprise">
+              Estimated T benchmark: —
+            </div>
+          </div>
+
+          <!-- Block 3: Patents -->
+          <div class="rounded-lg border border-stone-200 dark:border-zinc-800 border-t-4 border-t-fuchsia-700 dark:border-t-fuchsia-400 bg-stone-50/50 dark:bg-zinc-900/60 p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="input-brevet" class="inline-flex items-center gap-2 text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                <span class="h-2.5 w-2.5 rounded-full bg-fuchsia-700 dark:bg-fuchsia-400"></span>
+                <span id="label-brevet">Patents</span>
+              </label>
+              <span id="color-brevet" class="text-[11px] font-medium text-fuchsia-800 dark:text-fuchsia-400">Magenta</span>
+            </div>
+
+            <div class="flex rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 focus-within:border-fuchsia-700 dark:focus-within:border-fuchsia-400 overflow-hidden">
+              <input
+                id="input-brevet"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="e.g. 550.98"
+                class="w-full px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder-stone-400 dark:placeholder-zinc-500 bg-transparent focus:outline-none tabular-nums"
+              />
+              <select
+                id="unit-brevet"
+                aria-label="Patents unit"
+                class="unit-select bg-stone-100 dark:bg-zinc-800 border-l border-stone-300 dark:border-zinc-700 px-2.5 py-2 text-xs font-medium text-stone-700 dark:text-zinc-200 focus:outline-none cursor-pointer"
+              >
+                <option value="1" data-i18n-unit="raw">Raw</option>
+                <option value="1e6" data-i18n-unit="m" selected>M</option>
+                <option value="1e9" data-i18n-unit="b">B</option>
+              </select>
+            </div>
+
+            <div class="text-xs text-stone-600 dark:text-zinc-400 tabular-nums" id="cmp-brevet">
+              Estimated T benchmark: —
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary bar -->
+        <div class="rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/70 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-center gap-3.5">
+            <div class="h-12 w-12 rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex flex-col items-center justify-center shrink-0 tabular-nums">
+              <span id="badge-t-label" class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 dark:text-zinc-400">T</span>
+              <span id="estimated-tier-value" class="text-xl font-bold text-stone-900 dark:text-zinc-100 leading-tight">—</span>
+            </div>
+            <div>
+              <div id="estimated-tier-summary" class="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                No active estimate
+              </div>
+              <div id="estimated-tier-detail" class="text-xs text-stone-600 dark:text-zinc-400 mt-0.5 tabular-nums">
+                Enter a value above. Observed test error margin: ±1 T step.
+              </div>
+            </div>
+          </div>
+
+          <div id="estimation-mode-note" class="text-xs text-stone-500 dark:text-zinc-400 tabular-nums sm:text-right">
+            Active engine: built-in empirical estimator
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Info modal -->
+  <div
+    id="info-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4"
+  >
+    <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-lg max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-xl">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-stone-200 dark:border-zinc-800 sticky top-0 bg-white dark:bg-zinc-900">
+        <h2 id="modal-title" class="text-sm sm:text-base font-semibold text-stone-900 dark:text-zinc-100">
+          Information, statistical limits and model integration
+        </h2>
+        <button
+          type="button"
+          id="btn-close-info"
+          class="rounded-md border border-stone-300 dark:border-zinc-700 hover:bg-stone-100 dark:hover:bg-zinc-800 px-2.5 py-1 text-xs font-medium text-stone-700 dark:text-zinc-200 cursor-pointer"
+        >
+          Close
+        </button>
+      </div>
+
+      <div id="modal-body" class="p-5 space-y-4 text-xs sm:text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">
+        <div>
+          <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">1. Inventory &amp; cash definition</h3>
+          <p class="mb-3">
+            <span class="font-semibold text-stone-900 dark:text-zinc-100">Inventory &amp; cash</span> includes both warehouse stock and liquid cash (<code class="text-stone-900 dark:text-zinc-100">Company value − Real estate − Patents</code>).
+          </p>
+        </div>
+        <div>
+          <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">2. Empirical estimate, not official formula</h3>
+          <p>
+            Results come from an empirical analysis of <span class="font-semibold text-stone-900 dark:text-zinc-100">394 complete records</span> (<span class="font-semibold text-stone-900 dark:text-zinc-100">291 train</span> and <span class="font-semibold text-stone-900 dark:text-zinc-100">103 test</span>) in Sim Companies. This tool does not reproduce the game's internal formula and does not guarantee exact classification.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">3. Observed test performance (n = 103)</h3>
+          <p>
+            The random forest (500 trees trained on Inventory &amp; cash, Company value, and Patents) reached <span class="font-semibold text-stone-900 dark:text-zinc-100">82.5% accuracy</span> (85/103), with errors falling within an adjacent step (<span class="font-semibold text-stone-900 dark:text-zinc-100">±1 T</span>). A single decision tree (<code class="text-stone-900 dark:text-zinc-100">maxdepth = 4</code>) reached <span class="font-semibold text-stone-900 dark:text-zinc-100">67.0%</span>.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">4. Non-linear behavior at higher T values</h3>
+          <p>
+            Relationships are not strictly monotonic across all T levels: for instance, median Company value (1.70B vs. 2.32B) and median Patents (702.32M vs. 1.88B) are lower at T8 than at T7 in the reference sample.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">5. Using rf_grid.json</h3>
+          <p>
+            Place <code class="text-stone-900 dark:text-zinc-100">rf_grid.json</code> in the same folder as this page. Rows with <code class="text-stone-900 dark:text-zinc-100">pred</code> (e.g. <code class="text-stone-900 dark:text-zinc-100">"1".."8"</code> or <code class="text-stone-900 dark:text-zinc-100">"T1".."T8"</code>) or <code class="text-stone-900 dark:text-zinc-100">tier</code> (<code class="text-stone-900 dark:text-zinc-100">1..8</code>) are automatically loaded via relative path.
+          </p>
+        </div>
+
+        <div class="rounded-md border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950 px-3.5 py-2.5 text-xs text-stone-600 dark:text-zinc-400 tabular-nums">
+          <span id="modal-grid-prefix">Engine status:</span> <span id="modal-grid-status" class="font-semibold text-stone-900 dark:text-zinc-100">Built-in empirical estimator</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TRANSLATIONS = {
+      en: {
+        htmlLang: 'en',
+        pageTitle: 'Empirical T Estimator — Sim Companies',
+        title: 'Empirical T Estimator (T1 to T8) — Sim Companies',
+        subtitle: 'Empirical benchmarks and core indicators: Inventory & cash, Company value, Patents',
+        darkMode: 'Dark mode',
+        lightMode: 'Light mode',
+        infoBtn: 'Info & limits',
+        chartTitle: 'Median curves by T and positioning of entered values',
+        chartHelp: 'Click a series in the legend to show or hide it. Your entered values appear directly on the chart.',
+        iqrVisible: 'Q25–Q75 ranges: visible',
+        iqrHidden: 'Q25–Q75 ranges: hidden',
+        chartScaleNote: 'Logarithmic scale (reference values in M and B).',
+        plottedNone: 'Plotted user values: none',
+        plottedPrefix: 'Plotted user values',
+        inputsTitle: 'Input values',
+        inputsHelp: 'Select the unit (Raw, M, or B) and enter one or more values to estimate T.',
+        resetBtn: 'Reset',
+        invalidNumber: 'Enter positive or zero numbers only.',
+        metrics: {
+          val_stock: { label: 'Inventory & cash', color: 'Includes liquid cash', medianTag: 'median', q75Tag: 'Q75', q25Tag: 'Q25', userTag: 'entered' },
+          val_enreprise: { label: 'Company value', color: 'Amber orange', medianTag: 'median', q75Tag: 'Q75', q25Tag: 'Q25', userTag: 'entered' },
+          val_brevet: { label: 'Patents', color: 'Magenta', medianTag: 'median', q75Tag: 'Q75', q25Tag: 'Q25', userTag: 'entered' }
+        },
+        units: { raw: 'Raw', m: 'M', b: 'B' },
+        placeholders: { stock: 'e.g. 240.40', entreprise: 'e.g. 824.64', brevet: 'e.g. 550.98' },
+        benchmarkEmpty: 'Estimated T benchmark: —',
+        benchmarkSummary: (tNum, medStr, iqrStr) => `T${tNum}: med. ${medStr} (${iqrStr})`,
+        posBelowQ25: 'below Q25',
+        posAboveQ75: 'above Q75',
+        posInIqr: 'within Q25–Q75',
+        benchmarkCompare: (valStr, posLabel, tNum, medStr) => `Entered: ${valStr} (${posLabel}) • T${tNum} med. ${medStr}`,
+        badgeT: 'T',
+        noEstimateSummary: 'No active estimate',
+        noEstimateDetail: 'Enter a value above. Observed test error margin: ±1 T step.',
+        estimateSummary: (tNum, prevT, nextT) => `Estimated: T${tNum} (adjacent: T${prevT} to T${nextT})`,
+        estimateDetail: (count, tNum, n, errText) => `Based on ${count} indicator(s) • T${tNum} sample: n = ${n} • ${errText}`,
+        rfErrText: 'Loaded from rf_grid.json',
+        fallbackErrText: 'Observed test margin: ±1 T',
+        modeFallbackBadge: 'Mode: built-in empirical estimator',
+        modeFallbackNote: 'Active engine: built-in empirical estimator',
+        modeRfBadge: (n) => `Mode: rf_grid.json (${n} rows)`,
+        modeRfNote: 'Active engine: rf_grid.json',
+        chartTickLabel: (tNum, n) => `T${tNum} (n=${n})`,
+        tooltipUser: (label, valStr, tNum, medStr, iqrStr) => [
+          `Entered ${label}: ${valStr} (shown at T${tNum})`,
+          `T${tNum} benchmark — Median: ${medStr} | Q25–Q75: ${iqrStr}`
+        ],
+        tooltipMedian: (label, medStr, iqrStr) => `${label} — Median: ${medStr} | Q25–Q75: ${iqrStr}`,
+        modalTitle: 'Information, statistical limits and model integration',
+        closeBtn: 'Close',
+        modalGridPrefix: 'Engine status:',
+        modalBodyHtml: `
+          <div>
+            <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">1. Inventory &amp; cash definition</h3>
+            <p class="mb-3">
+              <span class="font-semibold text-stone-900 dark:text-zinc-100">Inventory &amp; cash</span> includes both warehouse stock and liquid cash (<code class="text-stone-900 dark:text-zinc-100">Company value − Real estate − Patents</code>).
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">2. Empirical estimate, not official formula</h3>
+            <p>
+              Results come from an empirical analysis of <span class="font-semibold text-stone-900 dark:text-zinc-100">394 complete records</span> (<span class="font-semibold text-stone-900 dark:text-zinc-100">291 train</span> and <span class="font-semibold text-stone-900 dark:text-zinc-100">103 test</span>) in Sim Companies. This tool does not reproduce the game's internal formula and does not guarantee exact classification.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">3. Observed test performance (n = 103)</h3>
+            <p>
+              The random forest (500 trees trained on Inventory &amp; cash, Company value, and Patents) reached <span class="font-semibold text-stone-900 dark:text-zinc-100">82.5% accuracy</span> (85/103), with errors falling within an adjacent step (<span class="font-semibold text-stone-900 dark:text-zinc-100">±1 T</span>). A single decision tree (<code class="text-stone-900 dark:text-zinc-100">maxdepth = 4</code>) reached <span class="font-semibold text-stone-900 dark:text-zinc-100">67.0%</span>.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">4. Non-linear behavior at higher T values</h3>
+            <p>
+              Relationships are not strictly monotonic across all T levels: for instance, median Company value (1.70B vs. 2.32B) and median Patents (702.32M vs. 1.88B) are lower at T8 than at T7 in the reference sample.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-stone-900 dark:text-zinc-100 mb-1">5. Using rf_grid.json</h3>
+            <p>
+              Place <code class="text-stone-900 dark:text-zinc-100">rf_grid.json</code> in the same folder as this page. Rows with <code class="text-stone-900 dark:text-zinc-100">pred</code> (e.g. <code class="text-stone-900 dark:text-zinc-100">"1".."8"</code> or <code class="text-stone-900 dark:text-zinc-100">"T1".."T8"</code>) or <code class="text-stone-900 dark:text-zinc-100">tier</code> (<code class="text-stone-900 dark:text-zinc-100">1..8</code>) are automatically loaded via relative path.
+            </p>
+          </div>
+        `
+      }
+    };
+
+    const REFERENCE_TIERS = [
+      {
+        t: 1,
+        n: 47,
+        val_stock: { med: 6.17e6, q25: 2.64e6, q75: 9.75e6, medStr: '6.17M', iqrStr: '2.64M–9.75M' },
+        val_enreprise: { med: 19.90e6, q25: 10.96e6, q75: 34.24e6, medStr: '19.90M', iqrStr: '10.96M–34.24M' },
+        val_brevet: { med: 7.16e6, q25: 2.53e6, q75: 21.69e6, medStr: '7.16M', iqrStr: '2.53M–21.69M' }
+      },
+      {
+        t: 2,
+        n: 49,
+        val_stock: { med: 21.28e6, q25: 16.52e6, q75: 29.26e6, medStr: '21.28M', iqrStr: '16.52M–29.26M' },
+        val_enreprise: { med: 80.32e6, q25: 55.31e6, q75: 126.57e6, medStr: '80.32M', iqrStr: '55.31M–126.57M' },
+        val_brevet: { med: 52.42e6, q25: 20.41e6, q75: 93.82e6, medStr: '52.42M', iqrStr: '20.41M–93.82M' }
+      },
+      {
+        t: 3,
+        n: 50,
+        val_stock: { med: 49.02e6, q25: 32.00e6, q75: 71.74e6, medStr: '49.02M', iqrStr: '32.00M–71.74M' },
+        val_enreprise: { med: 427.41e6, q25: 214.75e6, q75: 546.30e6, medStr: '427.41M', iqrStr: '214.75M–546.30M' },
+        val_brevet: { med: 355.03e6, q25: 141.42e6, q75: 504.64e6, medStr: '355.03M', iqrStr: '141.42M–504.64M' }
+      },
+      {
+        t: 4,
+        n: 50,
+        val_stock: { med: 116.85e6, q25: 90.89e6, q75: 157.93e6, medStr: '116.85M', iqrStr: '90.89M–157.93M' },
+        val_enreprise: { med: 522.11e6, q25: 350.25e6, q75: 965.05e6, medStr: '522.11M', iqrStr: '350.25M–965.05M' },
+        val_brevet: { med: 417.91e6, q25: 202.14e6, q75: 865.35e6, medStr: '417.91M', iqrStr: '202.14M–865.35M' }
+      },
+      {
+        t: 5,
+        n: 50,
+        val_stock: { med: 240.40e6, q25: 203.50e6, q75: 300.35e6, medStr: '240.40M', iqrStr: '203.50M–300.35M' },
+        val_enreprise: { med: 824.64e6, q25: 542.10e6, q75: 1.32e9, medStr: '824.64M', iqrStr: '542.10M–1.32B' },
+        val_brevet: { med: 550.98e6, q25: 263.70e6, q75: 1.01e9, medStr: '550.98M', iqrStr: '263.70M–1.01B' }
+      },
+      {
+        t: 6,
+        n: 50,
+        val_stock: { med: 388.01e6, q25: 328.61e6, q75: 478.54e6, medStr: '388.01M', iqrStr: '328.61M–478.54M' },
+        val_enreprise: { med: 1.84e9, q25: 1.56e9, q75: 2.25e9, medStr: '1.84B', iqrStr: '1.56B–2.25B' },
+        val_brevet: { med: 1.48e9, q25: 1.09e9, q75: 1.87e9, medStr: '1.48B', iqrStr: '1.09B–1.87B' }
+      },
+      {
+        t: 7,
+        n: 50,
+        val_stock: { med: 585.61e6, q25: 485.31e6, q75: 675.68e6, medStr: '585.61M', iqrStr: '485.31M–675.68M' },
+        val_enreprise: { med: 2.32e9, q25: 1.64e9, q75: 3.65e9, medStr: '2.32B', iqrStr: '1.64B–3.65B' },
+        val_brevet: { med: 1.88e9, q25: 992.27e6, q75: 3.07e9, medStr: '1.88B', iqrStr: '992.27M–3.07B' }
+      },
+      {
+        t: 8,
+        n: 50,
+        val_stock: { med: 1.02e9, q25: 889.43e6, q75: 1.15e9, medStr: '1.02B', iqrStr: '889.43M–1.15B' },
+        val_enreprise: { med: 1.70e9, q25: 1.29e9, q75: 2.74e9, medStr: '1.70B', iqrStr: '1.29B–2.74B' },
+        val_brevet: { med: 702.32e6, q25: 138.03e6, q75: 1.82e9, medStr: '702.32M', iqrStr: '138.03M–1.82B' }
+      }
+    ];
+
+    const VARIABLE_WEIGHTS = {
+      val_stock: 0.52,
+      val_enreprise: 0.32,
+      val_brevet: 0.16
+    };
+
+    const VARIABLE_STYLES = {
+      val_stock: {
+        lineLight: '#1d4ed8',
+        lineDark: '#60a5fa',
+        fillLight: 'rgba(29, 78, 216, 0.12)',
+        fillDark: 'rgba(96, 165, 250, 0.14)',
+        pointLight: '#1e3a8a',
+        pointDark: '#93c5fd'
+      },
+      val_enreprise: {
+        lineLight: '#c2410c',
+        lineDark: '#fb923c',
+        fillLight: 'rgba(194, 65, 12, 0.12)',
+        fillDark: 'rgba(251, 146, 60, 0.14)',
+        pointLight: '#9a3412',
+        pointDark: '#fdba74'
+      },
+      val_brevet: {
+        lineLight: '#a21caf',
+        lineDark: '#e879f9',
+        fillLight: 'rgba(162, 28, 175, 0.12)',
+        fillDark: 'rgba(232, 121, 249, 0.14)',
+        pointLight: '#701a75',
+        pointDark: '#f5d0fe'
+      }
+    };
+
+    let externalRfGrid = null;
+    let tiersChart = null;
+    let showIqrRanges = true;
+    const metricVisibility = {
+      val_stock: true,
+      val_enreprise: true,
+      val_brevet: true
+    };
+
+    function tDict() {
+      return TRANSLATIONS.en;
+    }
+
+    function metricLabel(key) {
+      return tDict().metrics[key].label;
+    }
+
+    function isDarkMode() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function setTextSafe(id, value) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = value;
+      }
+    }
+
+    function parseTierNumber(rawVal) {
+      if (typeof rawVal === 'number' && Number.isInteger(rawVal) && rawVal >= 1 && rawVal <= 8) {
+        return rawVal;
+      }
+      if (typeof rawVal === 'string') {
+        const cleaned = rawVal.trim().toUpperCase().replace(/^T/, '');
+        const n = Number(cleaned);
+        if (Number.isInteger(n) && n >= 1 && n <= 8) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function formatCompactNumber(value) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return '—';
+      }
+      if (value === 0) {
+        return '0';
+      }
+      const locale = 'en-US';
+      if (value >= 1e9) {
+        return `${(value / 1e9).toFixed(2)}B`;
+      }
+      if (value >= 1e6) {
+        return `${(value / 1e6).toFixed(2)}M`;
+      }
+      if (value >= 1e3) {
+        return `${(value / 1e3).toFixed(1)}k`;
+      }
+      return value.toLocaleString(locale, { maximumFractionDigits: 2 });
+    }
+
+    function parseInputWithUnit(inputId, unitId) {
+      const inputEl = document.getElementById(inputId);
+      const unitEl = document.getElementById(unitId);
+      if (!inputEl || !unitEl) {
+        return { value: null, error: null };
+      }
+      const rawText = inputEl.value.trim();
+
+      if (rawText === '') {
+        return { value: null, error: null };
+      }
+
+      const num = Number(rawText);
+      const mult = Number(unitEl.value);
+
+      if (!Number.isFinite(num) || num < 0) {
+        return { value: null, error: tDict().invalidNumber };
+      }
+
+      return { value: num * mult, error: null };
+    }
+
+    function distanceToTierForMetric(rawValue, tierObj, metricKey) {
+      const stats = tierObj[metricKey];
+      const safeVal = Math.max(rawValue, 1);
+      const med = Math.max(stats.med, 1);
+      const q25 = Math.max(stats.q25, 1);
+      const q75 = Math.max(stats.q75, q25 + 1);
+
+      const logVal = Math.log10(safeVal);
+      const logMed = Math.log10(med);
+      const logQ25 = Math.log10(q25);
+      const logQ75 = Math.log10(q75);
+
+      if (logVal >= logQ25 && logVal <= logQ75) {
+        const halfSpan = Math.max((logQ75 - logQ25) / 2, 0.08);
+        return (Math.abs(logVal - logMed) / halfSpan) * 0.35;
+      }
+
+      const boundaryLog = logVal < logQ25 ? logQ25 : logQ75;
+      const scaleSpan = Math.max(logQ75 - logQ25, 0.22);
+      return 0.35 + Math.abs(logVal - boundaryLog) / scaleSpan;
+    }
+
+    function nearestTierForSingleMetric(rawValue, metricKey) {
+      let bestT = 1;
+      let bestDist = Infinity;
+
+      for (const tierObj of REFERENCE_TIERS) {
+        const d = distanceToTierForMetric(rawValue, tierObj, metricKey);
+        if (d < bestDist) {
+          bestDist = d;
+          bestT = tierObj.t;
+        }
+      }
+      return bestT;
+    }
+
+    function estimateTier(inputs) {
+      const activeEntries = Object.entries(inputs).filter(([, v]) => typeof v === 'number');
+      if (activeEntries.length === 0) {
+        return null;
+      }
+
+      const totalWeight = activeEntries.reduce((sum, [key]) => sum + VARIABLE_WEIGHTS[key], 0);
+      const normWeights = {};
+      for (const [key] of activeEntries) {
+        normWeights[key] = VARIABLE_WEIGHTS[key] / totalWeight;
+      }
+
+      if (Array.isArray(externalRfGrid) && externalRfGrid.length > 0) {
+        let bestPoint = null;
+        let bestDistSq = Infinity;
+
+        for (const pt of externalRfGrid) {
+          let distSq = 0;
+          let usedCols = 0;
+
+          for (const [key, userVal] of activeEntries) {
+            const ptVal = Number(pt[key]);
+            if (!Number.isFinite(ptVal)) continue;
+            usedCols += 1;
+            const dLog = Math.log10(Math.max(userVal, 1)) - Math.log10(Math.max(ptVal, 1));
+            distSq += normWeights[key] * dLog * dLog;
+          }
+
+          if (usedCols > 0 && distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestPoint = pt;
+          }
+        }
+
+        if (bestPoint && Number.isInteger(bestPoint.tier) && bestPoint.tier >= 1 && bestPoint.tier <= 8) {
+          return {
+            tier: bestPoint.tier,
+            source: 'rf_grid.json',
+            activeCount: activeEntries.length
+          };
+        }
+      }
+
+      const scored = REFERENCE_TIERS.map((tierObj) => {
+        let dist = 0;
+        for (const [key, userVal] of activeEntries) {
+          dist += normWeights[key] * distanceToTierForMetric(userVal, tierObj, key);
+        }
+        return { t: tierObj.t, dist };
+      }).sort((a, b) => a.dist - b.dist);
+
+      return {
+        tier: scored[0].t,
+        source: 'fallback',
+        activeCount: activeEntries.length
+      };
+    }
+
+    function syncGridStatusLabels() {
+      const dict = tDict();
+
+      if (Array.isArray(externalRfGrid) && externalRfGrid.length > 0) {
+        const rfText = dict.modeRfBadge(externalRfGrid.length);
+        setTextSafe('model-source-badge', rfText);
+        setTextSafe('modal-grid-status', rfText);
+        setTextSafe('estimation-mode-note', dict.modeRfNote);
+      } else {
+        setTextSafe('model-source-badge', dict.modeFallbackBadge);
+        setTextSafe('modal-grid-status', dict.modeFallbackBadge);
+        setTextSafe('estimation-mode-note', dict.modeFallbackNote);
+      }
+    }
+
+    function applyParsedGrid(data) {
+      const rawList = Array.isArray(data) ? data : (Array.isArray(data?.points) ? data.points : null);
+      if (!rawList || rawList.length === 0) {
+        throw new Error('Empty grid');
+      }
+
+      const cleaned = [];
+      for (const item of rawList) {
+        const tNum = parseTierNumber(item?.pred ?? item?.tier);
+        if (!tNum) continue;
+
+        const row = { tier: tNum };
+        for (const k of ['val_stock', 'val_enreprise', 'val_brevet']) {
+          if (item[k] !== undefined && item[k] !== null && Number.isFinite(Number(item[k]))) {
+            row[k] = Number(item[k]);
+          }
+        }
+        if (Object.keys(row).length > 1) {
+          cleaned.push(row);
+        }
+      }
+
+      if (cleaned.length === 0) {
+        throw new Error('No valid rows');
+      }
+
+      externalRfGrid = cleaned;
+      syncGridStatusLabels();
+      updateAll();
+    }
+
+    async function loadExternalGridIfPresent() {
+      try {
+        const res = await fetch('./rf_grid.json', { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error('File not found');
+        }
+        const data = await res.json();
+        applyParsedGrid(data);
+      } catch (_e) {
+        externalRfGrid = null;
+        syncGridStatusLabels();
+      }
+    }
+
+    function applyChartThemeStyles() {
+      if (!tiersChart) return;
+      const dark = isDarkMode();
+
+      const gridColor = dark ? '#27272a' : '#e7e5e4';
+      const tickColor = dark ? '#a1a1aa' : '#57534e';
+
+      tiersChart.options.scales.x.grid.color = gridColor;
+      tiersChart.options.scales.x.ticks.color = tickColor;
+      tiersChart.options.scales.y.grid.color = gridColor;
+      tiersChart.options.scales.y.ticks.color = tickColor;
+
+      tiersChart.options.plugins.legend.labels.color = dark ? '#e4e4e7' : '#292524';
+
+      tiersChart.data.datasets.forEach((ds) => {
+        const style = VARIABLE_STYLES[ds.metricKey];
+        if (!style) return;
+
+        if (ds.role === 'median') {
+          const col = dark ? style.lineDark : style.lineLight;
+          ds.borderColor = col;
+          ds.backgroundColor = col;
+          ds.hidden = !metricVisibility[ds.metricKey];
+        } else if (ds.role === 'q75') {
+          ds.backgroundColor = dark ? style.fillDark : style.fillLight;
+          ds.hidden = !(metricVisibility[ds.metricKey] && showIqrRanges);
+        } else if (ds.role === 'q25') {
+          ds.hidden = !(metricVisibility[ds.metricKey] && showIqrRanges);
+        } else if (ds.role === 'user') {
+          ds.backgroundColor = dark ? style.pointDark : style.pointLight;
+          ds.borderColor = dark ? '#18181b' : '#ffffff';
+          ds.hidden = !metricVisibility[ds.metricKey];
+        }
+      });
+
+      tiersChart.update();
+    }
+
+    function refreshChartLabels() {
+      if (!tiersChart) return;
+      const dict = tDict();
+      tiersChart.data.labels = REFERENCE_TIERS.map((row) => dict.chartTickLabel(row.t, row.n));
+
+      tiersChart.data.datasets.forEach((ds) => {
+        const mCfg = dict.metrics[ds.metricKey];
+        if (!mCfg) return;
+        if (ds.role === 'median') ds.label = `${mCfg.label} (${mCfg.medianTag})`;
+        if (ds.role === 'q75') ds.label = `${mCfg.label} (${mCfg.q75Tag})`;
+        if (ds.role === 'q25') ds.label = `${mCfg.label} (${mCfg.q25Tag})`;
+        if (ds.role === 'user') ds.label = `${mCfg.label} (${mCfg.userTag})`;
+      });
+    }
+
+    function initChart() {
+      const canvas = document.getElementById('tiers-chart');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dict = tDict();
+      const labels = REFERENCE_TIERS.map((row) => dict.chartTickLabel(row.t, row.n));
+
+      const datasets = [];
+      for (const metricKey of ['val_stock', 'val_enreprise', 'val_brevet']) {
+        const style = VARIABLE_STYLES[metricKey];
+        const mCfg = dict.metrics[metricKey];
+
+        datasets.push({
+          label: `${mCfg.label} (${mCfg.medianTag})`,
+          metricKey,
+          role: 'median',
+          data: REFERENCE_TIERS.map((row) => row[metricKey].med),
+          borderColor: style.lineLight,
+          backgroundColor: style.lineLight,
+          borderWidth: 2.5,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          tension: 0.2,
+          fill: false,
+          order: 2
+        });
+
+        datasets.push({
+          label: `${mCfg.label} (${mCfg.q75Tag})`,
+          metricKey,
+          role: 'q75',
+          data: REFERENCE_TIERS.map((row) => row[metricKey].q75),
+          borderColor: 'transparent',
+          backgroundColor: style.fillLight,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          tension: 0.2,
+          fill: '+1',
+          order: 4
+        });
+
+        datasets.push({
+          label: `${mCfg.label} (${mCfg.q25Tag})`,
+          metricKey,
+          role: 'q25',
+          data: REFERENCE_TIERS.map((row) => row[metricKey].q25),
+          borderColor: 'transparent',
+          backgroundColor: 'transparent',
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          tension: 0.2,
+          fill: false,
+          order: 5
+        });
+
+        datasets.push({
+          label: `${mCfg.label} (${mCfg.userTag})`,
+          metricKey,
+          role: 'user',
+          data: new Array(REFERENCE_TIERS.length).fill(null),
+          borderColor: '#ffffff',
+          backgroundColor: style.pointLight,
+          borderWidth: 2,
+          pointRadius: 8,
+          pointHoverRadius: 10,
+          showLine: false,
+          order: 1
+        });
+      }
+
+      tiersChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'nearest',
+            intersect: true
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                usePointStyle: true,
+                boxWidth: 9,
+                padding: 16,
+                font: {
+                  family: 'Inter, sans-serif',
+                  size: 12,
+                  weight: '500'
+                },
+                filter: (legendItem, chartData) => {
+                  const ds = chartData.datasets[legendItem.datasetIndex];
+                  return ds && ds.role === 'median';
+                }
+              },
+              onClick: (_event, legendItem) => {
+                const clickedDs = tiersChart.data.datasets[legendItem.datasetIndex];
+                if (!clickedDs) return;
+                const key = clickedDs.metricKey;
+                metricVisibility[key] = !metricVisibility[key];
+                applyChartThemeStyles();
+                updateChartStatusLine(getCurrentInputs().values, estimateTier(getCurrentInputs().values));
+              }
+            },
+            tooltip: {
+              backgroundColor: '#18181b',
+              titleFont: { family: 'Inter, sans-serif', size: 12, weight: '600' },
+              bodyFont: { family: 'Inter, sans-serif', size: 12 },
+              padding: 10,
+              callbacks: {
+                label: (context) => {
+                  const ds = context.dataset;
+                  const tierRow = REFERENCE_TIERS[context.dataIndex];
+                  const val = context.parsed.y;
+                  const dictNow = tDict();
+
+                  if (typeof val !== 'number' || !Number.isFinite(val) || !tierRow) {
+                    return null;
+                  }
+
+                  const stats = tierRow[ds.metricKey];
+                  const label = dictNow.metrics[ds.metricKey].label;
+
+                  if (ds.role === 'user') {
+                    return dictNow.tooltipUser(
+                      label,
+                      formatCompactNumber(val),
+                      tierRow.t,
+                      stats.medStr,
+                      stats.iqrStr
+                    );
+                  }
+
+                  if (ds.role === 'median') {
+                    return dictNow.tooltipMedian(label, stats.medStr, stats.iqrStr);
+                  }
+
+                  return `${ds.label}: ${formatCompactNumber(val)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: {
+                font: { family: 'Inter, sans-serif', size: 11 },
+                color: '#57534e'
+              }
+            },
+            y: {
+              type: 'logarithmic',
+              min: 1e6,
+              max: 1e10,
+              ticks: {
+                font: { family: 'Inter, sans-serif', size: 11 },
+                color: '#57534e',
+                callback: (tickValue) => {
+                  const num = Number(tickValue);
+                  if ([1e6, 1e7, 1e8, 1e9, 1e10].includes(num)) {
+                    return formatCompactNumber(num);
+                  }
+                  return '';
+                }
+              }
+            }
+          }
+        }
+      });
+
+      applyChartThemeStyles();
+    }
+
+    function syncUserMarkersOnChart(inputs, estimation) {
+      if (!tiersChart) return;
+
+      tiersChart.data.datasets.forEach((ds) => {
+        if (ds.role === 'user') {
+          const points = new Array(REFERENCE_TIERS.length).fill(null);
+          const userVal = inputs[ds.metricKey];
+          if (typeof userVal === 'number' && userVal > 0) {
+            const targetTier = estimation
+              ? estimation.tier
+              : nearestTierForSingleMetric(userVal, ds.metricKey);
+            const idx = Math.min(Math.max(targetTier - 1, 0), REFERENCE_TIERS.length - 1);
+            points[idx] = userVal;
+          }
+          ds.data = points;
+        }
+      });
+
+      tiersChart.update();
+    }
+
+    function updateChartStatusLine(inputs, estimation) {
+      const statusEl = document.getElementById('chart-status-line');
+      if (!statusEl) return;
+      const dict = tDict();
+      const items = [];
+
+      for (const key of ['val_stock', 'val_enreprise', 'val_brevet']) {
+        const val = inputs[key];
+        if (typeof val === 'number' && val > 0 && metricVisibility[key]) {
+          const tierPos = estimation ? estimation.tier : nearestTierForSingleMetric(val, key);
+          items.push(`${metricLabel(key)} = ${formatCompactNumber(val)} (T${tierPos})`);
+        }
+      }
+
+      if (items.length === 0) {
+        statusEl.textContent = dict.plottedNone;
+      } else {
+        statusEl.textContent = `${dict.plottedPrefix}: ${items.join(' • ')}`;
+      }
+    }
+
+    function updateFieldComparisons(values, estimation) {
+      const dict = tDict();
+      const mapping = [
+        { key: 'val_stock', elId: 'cmp-stock' },
+        { key: 'val_enreprise', elId: 'cmp-entreprise' },
+        { key: 'val_brevet', elId: 'cmp-brevet' }
+      ];
+
+      const refTierNum = estimation
+        ? estimation.tier
+        : (typeof values.val_stock === 'number' && values.val_stock > 0
+            ? nearestTierForSingleMetric(values.val_stock, 'val_stock')
+            : null);
+
+      for (const { key, elId } of mapping) {
+        const el = document.getElementById(elId);
+        if (!el) continue;
+        if (!refTierNum) {
+          el.textContent = dict.benchmarkEmpty;
+          continue;
+        }
+
+        const tierRow = REFERENCE_TIERS[refTierNum - 1];
+        const stats = tierRow[key];
+        const userVal = values[key];
+
+        if (typeof userVal !== 'number') {
+          el.textContent = dict.benchmarkSummary(refTierNum, stats.medStr, stats.iqrStr);
+          continue;
+        }
+
+        let posLabel = dict.posInIqr;
+        if (userVal < stats.q25) {
+          posLabel = dict.posBelowQ25;
+        } else if (userVal > stats.q75) {
+          posLabel = dict.posAboveQ75;
+        }
+
+        el.textContent = dict.benchmarkCompare(formatCompactNumber(userVal), posLabel, refTierNum, stats.medStr);
+      }
+    }
+
+    function getCurrentInputs() {
+      const s = parseInputWithUnit('input-stock', 'unit-stock');
+      const e = parseInputWithUnit('input-entreprise', 'unit-entreprise');
+      const b = parseInputWithUnit('input-brevet', 'unit-brevet');
+
+      const error = s.error || e.error || b.error || null;
+      return {
+        error,
+        values: {
+          val_stock: error ? null : s.value,
+          val_enreprise: error ? null : e.value,
+          val_brevet: error ? null : b.value
+        }
+      };
+    }
+
+    function applyLanguageUI() {
+      const dict = tDict();
+      document.documentElement.lang = dict.htmlLang;
+      document.title = dict.pageTitle;
+
+      setTextSafe('ui-title', dict.title);
+      setTextSafe('ui-subtitle', dict.subtitle);
+      setTextSafe('btn-info-label', dict.infoBtn);
+      setTextSafe('chart-title', dict.chartTitle);
+      setTextSafe('chart-help', dict.chartHelp);
+      setTextSafe('chart-scale-note', dict.chartScaleNote);
+      setTextSafe('inputs-title', dict.inputsTitle);
+      setTextSafe('inputs-help', dict.inputsHelp);
+      setTextSafe('btn-clear', dict.resetBtn);
+      setTextSafe('badge-t-label', dict.badgeT);
+      setTextSafe('modal-title', dict.modalTitle);
+      setTextSafe('btn-close-info', dict.closeBtn);
+      setTextSafe('modal-grid-prefix', dict.modalGridPrefix);
+      const modalBodyEl = document.getElementById('modal-body');
+      if (modalBodyEl) {
+        modalBodyEl.innerHTML = dict.modalBodyHtml;
+      }
+
+      setTextSafe('label-stock', dict.metrics.val_stock.label);
+      setTextSafe('color-stock', dict.metrics.val_stock.color);
+      setTextSafe('label-entreprise', dict.metrics.val_enreprise.label);
+      setTextSafe('color-entreprise', dict.metrics.val_enreprise.color);
+      setTextSafe('label-brevet', dict.metrics.val_brevet.label);
+      setTextSafe('color-brevet', dict.metrics.val_brevet.color);
+
+      const inputStock = document.getElementById('input-stock');
+      const inputEntreprise = document.getElementById('input-entreprise');
+      const inputBrevet = document.getElementById('input-brevet');
+      if (inputStock) inputStock.placeholder = dict.placeholders.stock;
+      if (inputEntreprise) inputEntreprise.placeholder = dict.placeholders.entreprise;
+      if (inputBrevet) inputBrevet.placeholder = dict.placeholders.brevet;
+
+      document.querySelectorAll('select.unit-select option').forEach((opt) => {
+        const uKey = opt.getAttribute('data-i18n-unit');
+        if (uKey && dict.units[uKey]) {
+          opt.textContent = dict.units[uKey];
+        }
+      });
+
+      const iqrBtn = document.getElementById('btn-toggle-iqr');
+      if (iqrBtn) {
+        iqrBtn.textContent = showIqrRanges ? dict.iqrVisible : dict.iqrHidden;
+      }
+
+      setTextSafe('theme-toggle-label', isDarkMode() ? dict.lightMode : dict.darkMode);
+
+      syncGridStatusLabels();
+      refreshChartLabels();
+    }
+
+    function updateAll() {
+      const dict = tDict();
+      const msgEl = document.getElementById('validation-message');
+
+      const { error, values } = getCurrentInputs();
+
+      if (msgEl) {
+        if (error) {
+          msgEl.textContent = error;
+          msgEl.classList.remove('hidden');
+        } else {
+          msgEl.textContent = '';
+          msgEl.classList.add('hidden');
+        }
+      }
+
+      const estimation = estimateTier(values);
+      updateFieldComparisons(values, estimation);
+      syncUserMarkersOnChart(values, estimation);
+      updateChartStatusLine(values, estimation);
+
+      if (!estimation) {
+        setTextSafe('estimated-tier-value', '—');
+        setTextSafe('estimated-tier-summary', dict.noEstimateSummary);
+        setTextSafe('estimated-tier-detail', dict.noEstimateDetail);
+        return;
+      }
+
+      const tierRow = REFERENCE_TIERS[estimation.tier - 1];
+      const prevT = Math.max(1, estimation.tier - 1);
+      const nextT = Math.min(8, estimation.tier + 1);
+      const errText = estimation.source === 'rf_grid.json' ? dict.rfErrText : dict.fallbackErrText;
+
+      setTextSafe('estimated-tier-value', `T${estimation.tier}`);
+      setTextSafe('estimated-tier-summary', dict.estimateSummary(estimation.tier, prevT, nextT));
+      setTextSafe('estimated-tier-detail', dict.estimateDetail(estimation.activeCount, estimation.tier, tierRow.n, errText));
+    }
+
+    function setupThemeToggle() {
+      const btn = document.getElementById('btn-theme-toggle');
+      if (!btn) return;
+
+      function syncThemeButton() {
+        const dark = isDarkMode();
+        btn.setAttribute('aria-pressed', String(dark));
+        setTextSafe('theme-toggle-label', dark ? tDict().lightMode : tDict().darkMode);
+      }
+
+      btn.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+        syncThemeButton();
+        applyChartThemeStyles();
+      });
+
+      syncThemeButton();
+    }
+
+    function setupIqrToggle() {
+      const btn = document.getElementById('btn-toggle-iqr');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        showIqrRanges = !showIqrRanges;
+        btn.setAttribute('aria-pressed', String(showIqrRanges));
+        btn.textContent = showIqrRanges ? tDict().iqrVisible : tDict().iqrHidden;
+        applyChartThemeStyles();
+      });
+    }
+
+    function setupModal() {
+      const modal = document.getElementById('info-modal');
+      const openBtn = document.getElementById('btn-open-info');
+      const closeBtn = document.getElementById('btn-close-info');
+      if (!modal || !openBtn || !closeBtn) return;
+
+      function openModal() {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        closeBtn.focus();
+      }
+
+      function closeModal() {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        openBtn.focus();
+      }
+
+      openBtn.addEventListener('click', openModal);
+      closeBtn.addEventListener('click', closeModal);
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          closeModal();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+          closeModal();
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setupThemeToggle();
+      initChart();
+      setupIqrToggle();
+      setupModal();
+      applyLanguageUI();
+
+      const inputIds = [
+        'input-stock',
+        'unit-stock',
+        'input-entreprise',
+        'unit-entreprise',
+        'input-brevet',
+        'unit-brevet'
+      ];
+
+      inputIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', updateAll);
+        el.addEventListener('change', updateAll);
+      });
+
+      const clearBtn = document.getElementById('btn-clear');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          const sEl = document.getElementById('input-stock');
+          const eEl = document.getElementById('input-entreprise');
+          const bEl = document.getElementById('input-brevet');
+          if (sEl) sEl.value = '';
+          if (eEl) eEl.value = '';
+          if (bEl) bEl.value = '';
+          updateAll();
+        });
+      }
+
+      updateAll();
+      loadExternalGridIfPresent();
+    });
+  </script>
+</body>
+</html>
