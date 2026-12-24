@@ -4,7 +4,7 @@ An experimental web tool built to accompany a two-part personal statistical anal
 
 ## Launch the tool
 
-**[Open the Empirical T Estimator](https://aanonymee21.github.io/SIMCOT/)**
+**[Open the Empirical T Estimator](https://GerardMismole.github.io/SIMCOT_TIER/)**
 
 ## How it works
 
