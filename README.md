@@ -6,6 +6,7 @@ An experimental web tool built to accompany a two-part personal statistical anal
 
 **[Open the Empirical T Estimator](https://GerardMismole.github.io/SIMCOT_TIER/)**
 
+
 ## How it works
 
 1. Enter up to three company indicators: **Stock & cash**, **Company value**, and **Patents** (in Raw, M, or B).
